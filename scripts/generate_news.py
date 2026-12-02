@@ -92,6 +92,16 @@ CATEGORIES = {
     ],
 }
 
+CATEGORY_EN = {
+    "AI与芯片": "AI & Chips",
+    "OEM品牌": "OEM Brands",
+    "ODM代工": "ODM",
+    "成本价格": "Cost & Price",
+    "市场出货": "Shipments",
+    "产品发布": "Launches",
+    "综合": "General",
+}
+
 def is_relevant(title: str, summary: str = "") -> bool:
     text = (title + " " + summary).lower()
     # 硬排除明显无关
@@ -304,18 +314,22 @@ def generate_daily_briefing(entries: list) -> dict:
     if not summary:
         summary = raw[:200]
 
-    # 生成英文版本（复用双语翻译逻辑）
-    _, summary_en, _, _, _, _ = bilingual_fields(
-        "", summary, "", False, "综合"
-    )
+    # 生成英文版本
+    summary_en = translate_with_qwen(summary, "en", max_tokens=400)
+    if is_mostly_chinese(summary_en):
+        summary_en = ""
     highlights_en = []
     for h in highlights:
-        _, he, _, _, _, _ = bilingual_fields("", h, "", False, "综合")
-        highlights_en.append(he or h)
+        he = translate_with_qwen(h, "en", max_tokens=120)
+        if he and not is_mostly_chinese(he):
+            highlights_en.append(he)
 
     return {
         "zh": {"summary": summary, "highlights": highlights[:3]},
-        "en": {"summary": summary_en or summary, "highlights": highlights_en or highlights[:3]},
+        "en": {
+            "summary": summary_en,
+            "highlights": highlights_en,
+        },
     }
 
 
@@ -329,6 +343,7 @@ def default_briefing(entries: list) -> dict:
         c = e["category"]
         cat_counts[c] = cat_counts.get(c, 0) + 1
     top_cat = max(cat_counts.items(), key=lambda x: x[1])[0] if cat_counts else "综合"
+    top_cat_en = CATEGORY_EN.get(top_cat, top_cat)
     brands = {}
     for e in entries:
         b = e.get("brand")
@@ -337,7 +352,7 @@ def default_briefing(entries: list) -> dict:
     top_brand = max(brands.items(), key=lambda x: x[1])[0] if brands else "—"
 
     summary_zh = f"今日共聚合 {len(entries)} 条 PC 行业资讯，其中成本价格相关 {cost_n} 条。{top_cat}类新闻最多，{top_brand}相关动态较为活跃。建议重点关注成本端变化与新品发布节奏。"
-    summary_en = f"Today we aggregated {len(entries)} PC industry news, including {cost_n} cost/price related items. {top_cat} leads by category, with {top_brand} being the most mentioned brand. Focus on cost changes and new product launches."
+    summary_en = f"Today we aggregated {len(entries)} PC industry news, including {cost_n} cost/price related items. {top_cat_en} leads by category, with {top_brand} being the most mentioned brand. Focus on cost changes and new product launches."
 
     highlights_zh = [
         f"共 {len(entries)} 条资讯，覆盖 {len(cat_counts)} 个分类",
@@ -363,15 +378,15 @@ def is_mostly_chinese(s: str) -> bool:
     return cn > max(2, len(s) * 0.15)
 
 
-def translate_with_qwen(text: str, to_lang: str) -> str:
+def translate_with_qwen(text: str, to_lang: str, max_tokens: int = 300) -> str:
     """to_lang: 'zh' or 'en'"""
     if not text or not text.strip():
         return text
     if to_lang == "zh":
-        prompt = f"""将下面的英文翻译成简洁自然的中文，只输出译文，不要解释：\n\n{text[:500]}"""
+        prompt = f"""将下面的英文翻译成简洁自然的中文，只输出译文，不要解释：\n\n{text[:800]}"""
     else:
-        prompt = f"""Translate the following Chinese into clear, concise English. Output only the translation:\n\n{text[:500]}"""
-    result = call_qwen(prompt, max_tokens=180)
+        prompt = f"""Translate the following Chinese into clear, concise English. Output only the translation:\n\n{text[:800]}"""
+    result = call_qwen(prompt, max_tokens=max_tokens)
     return result.strip() if result else text
 
 
@@ -817,6 +832,11 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
         summary_en = be.get("summary", "")
         highlights_zh = bz.get("highlights", [])
         highlights_en = be.get("highlights", [])
+        # 英文翻译失败时回退到中文，保证切换后仍有内容
+        if not summary_en.strip():
+            summary_en = summary_zh
+        if len(highlights_en) < len(highlights_zh):
+            highlights_en = list(highlights_zh)
         hl_html_zh = "".join(f'<li class="lang-zh">{html.escape(h)}</li>' for h in highlights_zh)
         hl_html_en = "".join(f'<li class="lang-en" style="display:none">{html.escape(h)}</li>' for h in highlights_en)
         briefing_html = f"""
