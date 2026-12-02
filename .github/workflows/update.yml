@@ -25,6 +25,39 @@ jobs:
         run: |
           pip install feedparser requests beautifulsoup4
 
+      - name: Install Ollama (best-effort)
+        id: ollama
+        continue-on-error: true
+        run: |
+          set +e
+          curl -fsSL https://ollama.com/install.sh | sh
+          if [ $? -ne 0 ]; then
+            echo "Ollama install failed, will skip AI enhancement"
+            echo "status=failed" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          # 后台启动服务
+          ollama serve &
+          OLLAMA_PID=$!
+          # 健康检查：最多等 30 秒
+          for i in $(seq 1 15); do
+            if curl -s http://localhost:11434/api/tags > /dev/null 2>&1; then
+              echo "Ollama serve is ready (${i}x2s)"
+              break
+            fi
+            sleep 2
+          done
+          # 拉取模型
+          ollama pull qwen2.5:7b
+          if [ $? -ne 0 ]; then
+            echo "Model pull failed, will skip AI enhancement"
+            echo "status=failed" >> $GITHUB_OUTPUT
+            kill $OLLAMA_PID 2>/dev/null || true
+            exit 0
+          fi
+          echo "status=ready" >> $GITHUB_OUTPUT
+          echo "Ollama ready"
+
       - name: Generate latest news
         run: |
           python scripts/generate_news.py
@@ -33,7 +66,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add index.html
+          git add index.html data/news_history.jsonl
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
