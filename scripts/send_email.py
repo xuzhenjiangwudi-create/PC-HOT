@@ -73,7 +73,7 @@ def build_html(now: str, entry_count: int, cost_count: int, top_titles: list) ->
   </div>
 
   <div style="padding:24px;">
-    <h2 style="margin:0 0 8px;color:#111827;font-size:20px;">PC HOT Daily Top 5</h2>
+    <h2 style="margin:0 0 8px;color:#111827;font-size:20px;">PC HOT Weekly Top 5</h2>
     <p style="margin:0 0 16px;color:#6b7280;font-size:14px;">
       Laptop industry · OEM / ODM · AI PC
     </p>
@@ -103,7 +103,7 @@ def build_html(now: str, entry_count: int, cost_count: int, top_titles: list) ->
       <p style="margin:10px 0 0;font-size:12px;color:#9ca3af;">{SITE_URL}</p>
     </div>
 
-    <h3 style="margin:0 0 12px;color:#111827;font-size:16px;">Today's Top 5</h3>
+    <h3 style="margin:0 0 12px;color:#111827;font-size:16px;">This Week's Top 5</h3>
     {items_html}
   </div>
 
@@ -157,17 +157,17 @@ def send_one(to: str, subject: str, content: str, html_content: str = None) -> b
     return False
 
 
-def send_daily_report(entry_count: int = 0, cost_count: int = 0, top_titles: list = None):
+def send_weekly_report(entry_count: int = 0, cost_count: int = 0, top_titles: list = None):
     if not PASSWORD:
         print("错误: 未设置环境变量 PC_HOT_SMTP_PASS（QQ 邮箱授权码）")
         print("请先: setx PC_HOT_SMTP_PASS \"你的授权码\"")
         return False
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    subject = f"PC HOT Daily Top 5 · {now[:10]}"
+    subject = f"PC HOT Weekly Top 5 · {now[:10]}"
 
     lines = [
-        "PC HOT — Daily Top 5 Digest",
+        "PC HOT — Weekly Top 5 Digest",
         f"Time: {now}",
         f"Items: {entry_count}",
         f"Cost-related: {cost_count}",
@@ -175,7 +175,7 @@ def send_daily_report(entry_count: int = 0, cost_count: int = 0, top_titles: lis
         "",
     ]
     if top_titles:
-        lines.append("Today's Top 5:")
+        lines.append("This Week's Top 5:")
         for i, t in enumerate(top_titles[:5], 1):
             lines.append(f"  {i}. {t}")
         lines.append("")
@@ -217,7 +217,7 @@ if __name__ == "__main__":
     print(f"User: {SENDER}")
     print(f"Password set: {'yes' if PASSWORD else 'NO'}")
     print(f"Receivers: {RECEIVERS}")
-    ok = send_daily_report(
+    ok = send_weekly_report(
         entry_count=55,
         cost_count=19,
         top_titles=[

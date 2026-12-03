@@ -275,11 +275,11 @@ def generate_daily_briefing(entries: list) -> dict:
     for i, e in enumerate(entries[:20]):
         items_text += f"{i+1}. [{e['category']}] {e['title']} - {e.get('summary','')[:120]}\n"
 
-    prompt_zh = f"""你是 PC 行业资深分析师。以下是今天抓取的 {len(entries[:20])} 条 PC/笔记本行业新闻，请生成一份中文简报。
+    prompt_zh = f"""你是 PC 行业资深分析师。以下是本周抓取的 {len(entries[:20])} 条 PC/笔记本行业新闻，请生成一份中文简报。
 
 输出格式（严格按此格式）：
 ===摘要===
-(200字以内的行业综述，串联今天最重要的动态，指出趋势和关注点)
+(200字以内的行业综述，串联本周最重要的动态，指出趋势和关注点)
 
 ===要点===
 1. (第一点，25字以内)
@@ -351,8 +351,8 @@ def default_briefing(entries: list) -> dict:
             brands[b] = brands.get(b, 0) + 1
     top_brand = max(brands.items(), key=lambda x: x[1])[0] if brands else "—"
 
-    summary_zh = f"今日共聚合 {len(entries)} 条 PC 行业资讯，其中成本价格相关 {cost_n} 条。{top_cat}类新闻最多，{top_brand}相关动态较为活跃。建议重点关注成本端变化与新品发布节奏。"
-    summary_en = f"Today we aggregated {len(entries)} PC industry news, including {cost_n} cost/price related items. {top_cat_en} leads by category, with {top_brand} being the most mentioned brand. Focus on cost changes and new product launches."
+    summary_zh = f"本周共聚合 {len(entries)} 条 PC 行业资讯，其中成本价格相关 {cost_n} 条。{top_cat}类新闻最多，{top_brand}相关动态较为活跃。建议重点关注成本端变化与新品发布节奏。"
+    summary_en = f"This week we aggregated {len(entries)} PC industry news, including {cost_n} cost/price related items. {top_cat_en} leads by category, with {top_brand} being the most mentioned brand. Focus on cost changes and new product launches."
 
     highlights_zh = [
         f"共 {len(entries)} 条资讯，覆盖 {len(cat_counts)} 个分类",
@@ -998,29 +998,33 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
     )
 
     today = now.date()
-    yesterday = today - timedelta(days=1)
+    # 本周周一
+    week_start = today - timedelta(days=today.weekday())
+    # 上周周一
+    last_week_start = week_start - timedelta(days=7)
     groups = defaultdict(list)
     for e in entries:
         d = e["dt"].astimezone(timezone(timedelta(hours=8))).date()
-        if d == today:
-            groups["今天"].append(e)
-        elif d == yesterday:
-            groups["昨天"].append(e)
+        if d >= week_start:
+            groups["本周"].append(e)
+        elif d >= last_week_start:
+            groups["上周"].append(e)
         else:
             groups["更早"].append(e)
 
     feed_sections = ""
     global_rank = 0
-    for label in ["今天", "昨天", "更早"]:
+    for label in ["本周", "上周", "更早"]:
         items = groups[label]
         if not items:
             continue
-        if label == "今天":
-            day_title_zh = f"今天 {now.strftime('%m月%d日')} {weekday}"
-            day_title_en = f"Today {now.strftime('%Y-%m-%d')}"
-        elif label == "昨天":
-            day_title_zh = f"昨天 {(now - timedelta(days=1)).strftime('%m月%d日')}"
-            day_title_en = f"Yesterday {(now - timedelta(days=1)).strftime('%Y-%m-%d')}"
+        if label == "本周":
+            day_title_zh = f"本周 {week_start.strftime('%m月%d日')} – {today.strftime('%m月%d日')}"
+            day_title_en = f"This Week {week_start.strftime('%b %d')} – {today.strftime('%b %d')}"
+        elif label == "上周":
+            last_week_end = last_week_start + timedelta(days=6)
+            day_title_zh = f"上周 {last_week_start.strftime('%m月%d日')} – {last_week_end.strftime('%m月%d日')}"
+            day_title_en = f"Last Week {last_week_start.strftime('%b %d')} – {last_week_end.strftime('%b %d')}"
         else:
             day_title_zh = "更早内容"
             day_title_en = "Earlier"
@@ -1889,9 +1893,9 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       <div class="sidebar-section">
         <h3 class="sidebar-title" data-i18n="timeRange">时间范围</h3>
         <div class="time-filters">
-          <button class="time-btn active" data-range="today" data-i18n="today">今天</button>
-          <button class="time-btn" data-range="7" data-i18n="lastWeek">近一周</button>
-          <button class="time-btn" data-range="30" data-i18n="lastMonth">近一月</button>
+          <button class="time-btn active" data-range="today" data-i18n="today">本周</button>
+          <button class="time-btn" data-range="7" data-i18n="lastWeek">近7天</button>
+          <button class="time-btn" data-range="30" data-i18n="lastMonth">近30天</button>
           <button class="time-btn" data-range="0" data-i18n="allHistory">全部历史</button>
         </div>
       </div>
@@ -2005,28 +2009,28 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
         heat: "热度",
         timeRange: "时间范围",
         categories: "分类筛选",
-        brandRank: "今日品牌热度",
+        brandRank: "本周品牌热度",
         catStats: "分类分布",
-        dailyBriefing: "今日行业简报",
+        dailyBriefing: "本周行业简报",
         aiGenerated: "AI 生成",
-        todayOverview: "今日概览",
+        todayOverview: "本周概览",
         totalNews: "总新闻数",
         costRelated: "成本/价格相关",
         sources: "数据来源",
         aiEnhanced: "AI 增强",
         priceRadar: "价格雷达",
-        priceToday: "今日 {{n}} 条",
+        priceToday: "本周 {{n}} 条",
         priceRecent: "近7天 {{n}} 条",
         compCompare: "竞品动态",
         compDays: "近30天",
-        today: "今天",
-        lastWeek: "近一周",
-        lastMonth: "近一月",
+        today: "本周",
+        lastWeek: "近7天",
+        lastMonth: "近30天",
         allHistory: "全部历史",
         archiveTitle: "历史归档",
         noData: "暂无数据",
         items: "条",
-        backToday: "← 返回今日",
+        backToday: "← 返回本周",
         cats: {{
           "AI与芯片": "AI与芯片", "OEM品牌": "OEM品牌", "ODM代工": "ODM代工",
           "成本价格": "成本价格", "市场出货": "市场出货", "产品发布": "产品发布", "综合": "综合"
@@ -2046,28 +2050,28 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
         heat: "heat",
         timeRange: "Time Range",
         categories: "Categories",
-        brandRank: "Brand Heat",
+        brandRank: "Brand Heat This Week",
         catStats: "Category Distribution",
-        dailyBriefing: "Daily Industry Briefing",
+        dailyBriefing: "Weekly Industry Briefing",
         aiGenerated: "AI Generated",
-        todayOverview: "Today Overview",
+        todayOverview: "Weekly Overview",
         totalNews: "Total News",
         costRelated: "Cost/Price Related",
         sources: "Sources",
         aiEnhanced: "AI Enhanced",
         priceRadar: "Price Radar",
-        priceToday: "{{n}} today",
+        priceToday: "{{n}} this week",
         priceRecent: "{{n}} in 7d",
         compCompare: "Competitors",
         compDays: "30d",
-        today: "Today",
+        today: "This Week",
         lastWeek: "Last Week",
         lastMonth: "Last Month",
         allHistory: "All History",
         archiveTitle: "Archive",
         noData: "No data",
       items: "items",
-      backToday: "← Back to Today",
+      backToday: "← Back to This Week",
       cats: {{
           "AI与芯片": "AI & Chips", "OEM品牌": "OEM Brands", "ODM代工": "ODM",
           "成本价格": "Cost & Price", "市场出货": "Shipments", "产品发布": "Launches", "综合": "General"
@@ -2659,10 +2663,10 @@ def main():
 
     # 发送邮件通知
     try:
-        from send_email import send_daily_report
+        from send_email import send_weekly_report
         top = [e.get("title_en") or e.get("title_zh") or e["title"] for e in entries[:6]]
         cost_n = sum(1 for e in entries if e.get("cost_flag"))
-        send_daily_report(entry_count=len(entries), cost_count=cost_n, top_titles=top)
+        send_weekly_report(entry_count=len(entries), cost_count=cost_n, top_titles=top)
     except Exception as e:
         print("邮件通知跳过:", e)
 
