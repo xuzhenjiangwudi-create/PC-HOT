@@ -1,16 +1,16 @@
-name: Update PC HOT Weekly
+name: Weekly Build
 
 on:
   schedule:
-    # 每周一 UTC 02:00 运行（北京时间 10:00）
+    # 每周一 UTC 02:00（北京时间 10:00），生成页面 + AI 简报 + 发邮件
     - cron: '0 2 * * 1'
-  workflow_dispatch:  # 允许手动触发
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  update:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -36,10 +36,8 @@ jobs:
             echo "status=failed" >> $GITHUB_OUTPUT
             exit 0
           fi
-          # 后台启动服务
           ollama serve &
           OLLAMA_PID=$!
-          # 健康检查：最多等 30 秒
           for i in $(seq 1 15); do
             if curl -s http://localhost:11434/api/tags > /dev/null 2>&1; then
               echo "Ollama serve is ready (${i}x2s)"
@@ -47,7 +45,6 @@ jobs:
             fi
             sleep 2
           done
-          # 拉取模型
           ollama pull qwen2.5:7b
           if [ $? -ne 0 ]; then
             echo "Model pull failed, will skip AI enhancement"
@@ -58,9 +55,11 @@ jobs:
           echo "status=ready" >> $GITHUB_OUTPUT
           echo "Ollama ready"
 
-      - name: Generate latest news
+      - name: Weekly build (page + briefing + email)
+        env:
+          PC_HOT_SMTP_PASS: ${{ secrets.PC_HOT_SMTP_PASS }}
         run: |
-          python scripts/generate_news.py
+          python scripts/generate_news.py --weekly
 
       - name: Commit and push if changed
         run: |
@@ -70,6 +69,6 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "chore: update PC HOT news $(date -u +%Y-%m-%d)"
+            git commit -m "chore: weekly build $(date -u +%Y-%m-%d)"
             git push
           fi

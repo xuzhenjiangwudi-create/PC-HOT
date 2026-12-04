@@ -13,6 +13,7 @@ import re
 import html
 import json
 import hashlib
+import argparse
 from collections import defaultdict
 
 # ==================== 配置 ====================
@@ -2593,7 +2594,167 @@ def get_price_radar(entries: list, history: list, days: int = 7) -> dict:
     }
 
 
+def data_only_mode():
+    """只抓取数据并存入历史，不生成页面、不发邮件（用于每日增量采集）
+    不做 AI 增强和翻译，只保留原始数据，翻译/增强留给 weekly 模式。
+    """
+    print("=" * 50)
+    print("PC HOT · 每日数据采集（仅存历史）")
+    print("=" * 50)
+
+    entries = fetch_entries(80)  # 数据采集多抓一些，避免漏
+    print(f"\n共获取 {len(entries)} 条 PC 相关资讯")
+    cost_n = sum(1 for e in entries if e["cost_flag"])
+    print(f"其中成本/价格相关: {cost_n} 条")
+
+    # 用默认理由 + 不翻译（翻译留到 weekly 构建时做）
+    print("\n生成基础字段...")
+    for e in entries:
+        e["reason"] = default_reason(e["category"], e["cost_flag"])
+        # 双语字段直接等于原文（weekly 模式会重新翻译）
+        if is_mostly_chinese(e["title"]):
+            e["title_zh"] = e["title"]
+            e["title_en"] = e["title"]
+        else:
+            e["title_en"] = e["title"]
+            e["title_zh"] = e["title"]
+        e["summary_zh"] = e.get("summary", "")
+        e["summary_en"] = e.get("summary", "")
+        e["reason_zh"] = e["reason"]
+        e["reason_en"] = e["reason"]
+
+    save_history(entries)
+    cleanup_history()
+    print(f"\n数据采集完成，已写入历史库。")
+    return len(entries)
+
+
+def weekly_build_mode():
+    """每周构建模式：从历史取近 7 天数据，生成页面 + AI 简报 + 发邮件"""
+    print("=" * 50)
+    print("PC HOT · 每周构建（生成页面 + 简报 + 邮件）")
+    print("=" * 50)
+
+    if USE_OLLAMA:
+        try:
+            r = requests.get("http://localhost:11434/api/tags", timeout=5)
+            models = [m["name"] for m in r.json().get("models", [])]
+            print(f"检测到模型: {models}")
+        except Exception as e:
+            print(f"无法连接 Ollama: {e}，将使用默认推荐理由")
+            globals()["USE_OLLAMA"] = False
+
+    # 从历史数据取近 7 天（即本周）的条目作为 entries
+    history_all = load_history(max_items=500)
+    now = datetime.now(timezone(timedelta(hours=8)))
+    week_start = now.date() - timedelta(days=now.date().weekday())
+    entries = []
+    for e in history_all:
+        dt_str = e.get("published_at") or e.get("first_collected_at") or e.get("dt")
+        if not dt_str:
+            continue
+        try:
+            dt = datetime.fromisoformat(dt_str)
+        except Exception:
+            continue
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        if dt.astimezone(timezone(timedelta(hours=8))).date() >= week_start:
+            # 复制一份，避免修改 history 中原对象（导致 JSON 序列化失败）
+            entry_copy = dict(e)
+            entry_copy["dt"] = dt
+            entries.append(entry_copy)
+        if len(entries) >= 100:
+            break
+
+    print(f"\n本周（{week_start} 至今）共 {len(entries)} 条资讯")
+    if not entries:
+        print("本周无数据，退出")
+        return 0
+
+    cost_n = sum(1 for e in entries if e.get("cost_flag"))
+    print(f"其中成本/价格相关: {cost_n} 条")
+
+    # AI 增强推荐理由（本周前 N 条）
+    n = min(MAX_ENHANCE, len(entries)) if USE_OLLAMA else min(8, len(entries))
+    print(f"\nAI 增强前 {n} 条推荐理由...")
+    for i, e in enumerate(entries[:n]):
+        if USE_OLLAMA:
+            e["reason"] = enhance_reason(e.get("title_zh") or e["title"],
+                                         e.get("summary_zh") or e.get("summary", ""),
+                                         e["category"], e.get("cost_flag", False))
+        print(f"  [{i+1}/{n}] {(e.get('title_zh') or e['title'])[:40]}...")
+
+    # 确保双语字段完整
+    for e in entries:
+        if not e.get("title_zh") or not e.get("title_en"):
+            tz, te, sz, se, rz, re_ = bilingual_fields(
+                e.get("title_zh") or e["title"],
+                e.get("summary_zh") or e.get("summary", ""),
+                e.get("reason", ""),
+                e.get("cost_flag", False),
+                e["category"],
+            )
+            e["title_zh"], e["title_en"] = tz, te
+            e["summary_zh"], e["summary_en"] = sz, se
+            e["reason_zh"], e["reason_en"] = rz, re_
+
+    history = load_history()
+
+    # AI 行业简报
+    print("\n生成行业简报...")
+    briefing = generate_daily_briefing(entries) if USE_OLLAMA else {}
+    if not briefing:
+        briefing = default_briefing(entries)
+        print("  使用默认简报（无 AI）")
+    else:
+        print("  简报生成完成")
+
+    # 竞品动态对比数据
+    competitor_data = get_competitor_data(history, days=30)
+    print(f"竞品对比: {len(competitor_data['brands'])} 个品牌，近 30 天")
+
+    # 价格雷达数据
+    price_radar = get_price_radar(entries, history, days=7)
+    print(f"价格雷达: 本周 {price_radar['today_count']} 条，近 7 天 {price_radar['recent_count']} 条")
+
+    html = render_html(entries, history=history, briefing=briefing,
+                       competitor_data=competitor_data, price_radar=price_radar)
+    Path("index.html").write_text(html, encoding="utf-8")
+    print(f"\n已生成 index.html")
+
+    save_history(entries)
+    cleanup_history()
+
+    # 发送邮件通知
+    try:
+        from send_email import send_weekly_report
+        top = [e.get("title_en") or e.get("title_zh") or e["title"] for e in entries[:6]]
+        cost_n = sum(1 for e in entries if e.get("cost_flag"))
+        send_weekly_report(entry_count=len(entries), cost_count=cost_n, top_titles=top)
+    except Exception as e:
+        print("邮件通知跳过:", e)
+
+    return len(entries)
+
+
 def main():
+    parser = argparse.ArgumentParser(description="PC HOT - PC industry news aggregator")
+    parser.add_argument("--data-only", action="store_true",
+                        help="仅抓取数据并存入历史，不生成页面/邮件（每日增量采集用）")
+    parser.add_argument("--weekly", action="store_true",
+                        help="每周构建模式：从历史取本周数据，生成页面 + 简报 + 邮件")
+    args = parser.parse_args()
+
+    if args.data_only:
+        data_only_mode()
+        return
+
+    if args.weekly:
+        weekly_build_mode()
+        return
+
+    # 默认：全流程（兼容本地测试）
     print("=" * 50)
     print("PC HOT · 聚焦 PC 行业 + 成本优先")
     print("=" * 50)
@@ -2637,7 +2798,7 @@ def main():
     history = load_history()
 
     # AI 每日行业简报
-    print("\n生成每日行业简报...")
+    print("\n生成行业简报...")
     briefing = generate_daily_briefing(entries) if USE_OLLAMA else {}
     if not briefing:
         briefing = default_briefing(entries)
@@ -2651,7 +2812,7 @@ def main():
 
     # 价格雷达数据
     price_radar = get_price_radar(entries, history, days=7)
-    print(f"价格雷达: 今日 {price_radar['today_count']} 条，近 7 天 {price_radar['recent_count']} 条")
+    print(f"价格雷达: 本周 {price_radar['today_count']} 条，近 7 天 {price_radar['recent_count']} 条")
 
     html = render_html(entries, history=history, briefing=briefing,
                        competitor_data=competitor_data, price_radar=price_radar)
