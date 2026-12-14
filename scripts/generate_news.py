@@ -2118,7 +2118,7 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
         if (f === "all") btn.textContent = t.all;
         else if (f === "cost") btn.textContent = t.costOnly;
         else if (t.cats && t.cats[f]) {{
-          const n = (btn.textContent.match(/\((\d+)\)/) || [])[1];
+          const n = (btn.textContent.match(/\\((\\d+)\\)/) || [])[1];
           btn.textContent = n ? (t.cats[f] + " (" + n + ")") : t.cats[f];
         }}
       }});
@@ -2138,11 +2138,11 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       }});
       // 价格雷达 meta（带数字占位符）
       document.querySelectorAll("[data-i18n='priceToday']").forEach(el => {{
-        const m = el.textContent.match(/(\d+)/);
+        const m = el.textContent.match(/(\\d+)/);
         if (m) el.textContent = t.priceToday.replace("{{n}}", m[1]);
       }});
       document.querySelectorAll("[data-i18n='priceRecent']").forEach(el => {{
-        const m = el.textContent.match(/(\d+)/);
+        const m = el.textContent.match(/(\\d+)/);
         if (m) el.textContent = t.priceRecent.replace("{{n}}", m[1]);
       }});
       document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
@@ -2644,10 +2644,10 @@ def weekly_build_mode():
             print(f"无法连接 Ollama: {e}，将使用默认推荐理由")
             globals()["USE_OLLAMA"] = False
 
-    # 从历史数据取近 7 天（即本周）的条目作为 entries
+    # 从历史数据取近 7 天（滚动窗口）的条目作为 entries
     history_all = load_history(max_items=500)
     now = datetime.now(timezone(timedelta(hours=8)))
-    week_start = now.date() - timedelta(days=now.date().weekday())
+    window_start = now.date() - timedelta(days=6)
     entries = []
     for e in history_all:
         dt_str = e.get("published_at") or e.get("first_collected_at") or e.get("dt")
@@ -2659,7 +2659,7 @@ def weekly_build_mode():
             continue
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
-        if dt.astimezone(timezone(timedelta(hours=8))).date() >= week_start:
+        if dt.astimezone(timezone(timedelta(hours=8))).date() >= window_start:
             # 复制一份，避免修改 history 中原对象（导致 JSON 序列化失败）
             entry_copy = dict(e)
             entry_copy["dt"] = dt
@@ -2667,9 +2667,9 @@ def weekly_build_mode():
         if len(entries) >= 100:
             break
 
-    print(f"\n本周（{week_start} 至今）共 {len(entries)} 条资讯")
+    print(f"\n近 7 天（{window_start} 至今）共 {len(entries)} 条资讯")
     if not entries:
-        print("本周无数据，退出")
+        print("近 7 天无数据，退出")
         return 0
 
     cost_n = sum(1 for e in entries if e.get("cost_flag"))
