@@ -2437,6 +2437,7 @@ def save_history(entries):
                 "ai_enhanced": USE_OLLAMA,
                 "image": e.get("image") or "",
                 "brand": e.get("brand") or "",
+                "cost_flag": bool(e.get("cost_flag")),
             }
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
             new_count += 1
@@ -2663,6 +2664,11 @@ def weekly_build_mode():
             # 复制一份，避免修改 history 中原对象（导致 JSON 序列化失败）
             entry_copy = dict(e)
             entry_copy["dt"] = dt
+            # 历史旧数据可能没有 cost_flag 字段，按标题/摘要重新判定
+            entry_copy["cost_flag"] = bool(e.get("cost_flag")) or e.get("category") == "成本价格" or is_cost_related(
+                e.get("title_zh") or e.get("title", ""),
+                e.get("summary_zh") or e.get("summary", ""),
+            )
             entries.append(entry_copy)
         if len(entries) >= 100:
             break
