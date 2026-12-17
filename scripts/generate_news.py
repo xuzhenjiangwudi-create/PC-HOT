@@ -857,8 +857,8 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
           </ul>
         </div>"""
 
-    # 价格雷达（右栏）
-    price_radar_html = ""
+    # 价格雷达（右栏分栏）
+    price_radar_inner = '<p class="sidebar-empty" data-i18n="noData">暂无数据</p>'
     if price_radar and price_radar.get("by_brand"):
         max_count = max(c for _, c in price_radar["by_brand"]) if price_radar["by_brand"] else 1
         brand_items = ""
@@ -870,23 +870,17 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
               <div class="price-radar-bar"><div class="price-radar-bar-fill" style="width:{bw}%"></div></div>
               <span class="price-radar-count">{count}</span>
             </div>"""
-        price_radar_html = f"""
-        <div class="sidebar-section">
-          <h3 class="sidebar-title">
-            <span style="color:#ef4444">💰</span>
-            <span data-i18n="priceRadar">价格雷达</span>
-          </h3>
+        price_radar_inner = f"""
           <div class="price-radar-meta">
-            <span data-i18n="priceToday">今日 {price_radar['today_count']} 条</span>
+            <span data-i18n="priceToday">本周 {price_radar['today_count']} 条</span>
             <span data-i18n="priceRecent">近7天 {price_radar['recent_count']} 条</span>
           </div>
           <div class="price-radar-list">
             {brand_items}
-          </div>
-        </div>"""
+          </div>"""
 
-    # 竞品动态对比（右栏）
-    competitor_html = ""
+    # 竞品动态对比（右栏分栏）
+    competitor_inner = '<p class="sidebar-empty" data-i18n="noData">暂无数据</p>'
     if competitor_data and competitor_data.get("brands"):
         comp_items = ""
         max_total = max(b["total"] for b in competitor_data["brands"]) if competitor_data["brands"] else 1
@@ -919,17 +913,26 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
                 {trend_bars}
               </div>
             </div>"""
-        competitor_html = f"""
-        <div class="sidebar-section">
-          <h3 class="sidebar-title">
-            <span>🏢</span>
-            <span data-i18n="compCompare">竞品动态</span>
-            <span class="sidebar-subtitle" data-i18n="compDays">近30天</span>
-          </h3>
+        competitor_inner = f"""
+          <div class="pane-meta"><span data-i18n="compDays">近30天</span></div>
           <div class="comp-list">
             {comp_items}
-          </div>
-        </div>"""
+          </div>"""
+
+    # 右栏分栏卡片：价格雷达 / 竞品动态 / 品牌热度 / 分类分布
+    insight_html = f"""
+    <div class="insight-card" id="insightCard">
+      <div class="insight-tabs" role="tablist">
+        <button type="button" class="insight-tab active" data-insight="radar" data-i18n="tabRadar">价格雷达</button>
+        <button type="button" class="insight-tab" data-insight="compete" data-i18n="tabCompete">竞品动态</button>
+        <button type="button" class="insight-tab" data-insight="brands" data-i18n="tabBrands">品牌热度</button>
+        <button type="button" class="insight-tab" data-insight="cats" data-i18n="tabCats">分类分布</button>
+      </div>
+      <div class="insight-pane active" data-pane="radar">{price_radar_inner}</div>
+      <div class="insight-pane" data-pane="compete">{competitor_inner}</div>
+      <div class="insight-pane" data-pane="brands"><div class="brand-rank-list">{brand_rank_html}</div></div>
+      <div class="insight-pane" data-pane="cats"><div class="cat-stat-list">{cat_stat_html}</div></div>
+    </div>"""
 
     # 热榜：成本相关优先展示
     cost_entries = [e for e in entries if e["cost_flag"]]
@@ -1066,7 +1069,7 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
 
             feed_item_id = "feed-" + hashlib.md5(e["link"].encode()).hexdigest()[:12]
             feed_sections += f"""
-      <article class="feed-item" id="{feed_item_id}" data-cat="{html.escape(e['category'])}" data-title="{html.escape((title_zh + ' ' + title_en).lower())}" data-cost="{'1' if e['cost_flag'] else '0'}">
+      <article class="feed-item" id="{feed_item_id}" data-cat="{html.escape(e['category'])}" data-brand="{html.escape(brand)}" data-title="{html.escape((title_zh + ' ' + title_en).lower())}" data-cost="{'1' if e['cost_flag'] else '0'}">
         <div class="feed-main">
         <div class="feed-meta">
           <span class="feed-time">{time_str}</span>
@@ -1097,6 +1100,55 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       </article>"""
         feed_sections += "\n</div>\n"
 
+    # ===== 情报明细表（表格视图） =====
+    table_rows_html = ""
+    for idx, e in enumerate(entries):
+        t_zh = e.get("title_zh") or e["title"]
+        t_en = e.get("title_en") or e["title"]
+        s_zh = e.get("summary_zh") or e.get("summary") or ""
+        s_en = e.get("summary_en") or e.get("summary") or ""
+        t_brand = e.get("brand") or ""
+        t_time = e["dt"].astimezone(timezone(timedelta(hours=8))).strftime("%m-%d %H:%M")
+        t_heat = heat_score(idx, e["cost_flag"])
+        if t_heat >= 200:
+            t_heat_level = 1
+        elif t_heat >= 150:
+            t_heat_level = 2
+        elif t_heat >= 100:
+            t_heat_level = 3
+        elif t_heat >= 60:
+            t_heat_level = 4
+        else:
+            t_heat_level = 5
+        t_cost = '<span class="cost-badge">成本相关</span>' if e["cost_flag"] else ""
+        table_rows_html += f"""
+        <tr class="intel-row" data-cat="{html.escape(e['category'])}" data-cost="{'1' if e['cost_flag'] else '0'}" data-brand="{html.escape(t_brand)}" data-title="{html.escape((t_zh + ' ' + t_en).lower())}">
+          <td class="intel-time">{t_time}</td>
+          <td class="intel-cat"><span class="cat-tag" data-cat="{html.escape(e['category'])}">{html.escape(e['category'])}</span>{t_cost}</td>
+          <td class="intel-main">
+            <a class="intel-title-link" href="{html.escape(e['link'])}" target="_blank" rel="noopener">
+              <span class="lang-zh">{html.escape(t_zh)}</span>
+              <span class="lang-en" style="display:none">{html.escape(t_en)}</span>
+            </a>
+            <div class="intel-summary">
+              <span class="lang-zh">{html.escape(s_zh)}</span>
+              <span class="lang-en" style="display:none">{html.escape(s_en)}</span>
+            </div>
+          </td>
+          <td class="intel-brand">{html.escape(t_brand) if t_brand else '—'}</td>
+          <td class="intel-source">{html.escape(e['source'])}</td>
+          <td class="intel-heat"><span class="feed-heat heat-{t_heat_level}">{t_heat}°</span></td>
+        </tr>"""
+
+    category_options_html = "".join(
+        f'<option value="{html.escape(c)}">{html.escape(c)}</option>'
+        for c, n in sorted(cat_count.items(), key=lambda x: -x[1])
+    )
+    brand_options_html = "".join(
+        f'<option value="{html.escape(b)}">{html.escape(b)} ({n})</option>'
+        for b, n in sorted(brand_counts.items(), key=lambda x: -x[1])
+    )
+
     cost_count = sum(1 for e in entries if e["cost_flag"])
 
     return f"""<!DOCTYPE html>
@@ -1119,9 +1171,9 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       --hot: #ef4444;
       --cost: #d97706;
       --cost-bg: #fffbeb;
-      --shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
-      --shadow-hover: 0 10px 25px -5px rgba(0,0,0,.08), 0 4px 6px -2px rgba(0,0,0,.03);
-      --radius: 14px;
+      --shadow: 0 1px 2px rgba(15,23,42,.04);
+      --shadow-hover: 0 6px 16px -4px rgba(15,23,42,.10);
+      --radius: 8px;
       /* Heat levels */
       --heat-1: #f87171;
       --heat-2: #fb923c;
@@ -1153,8 +1205,8 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       --hot: #f87171;
       --cost: #fbbf24;
       --cost-bg: #422006;
-      --shadow: 0 1px 3px rgba(0,0,0,.3), 0 1px 2px rgba(0,0,0,.2);
-      --shadow-hover: 0 10px 25px -5px rgba(0,0,0,.4), 0 4px 6px -2px rgba(0,0,0,.2);
+      --shadow: 0 1px 2px rgba(0,0,0,.3);
+      --shadow-hover: 0 6px 16px -4px rgba(0,0,0,.4);
       --heat-1: #fca5a5;
       --heat-2: #fdba74;
       --heat-3: #fcd34d;
@@ -1171,7 +1223,7 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       --silver: #cbd5e1;
       --bronze: #f59e0b;
     }}
-    [data-theme="dark"] header {{ background: #0b1120; }}
+    [data-theme="dark"] header {{ background: #111827; }}
     [data-theme="dark"] .feed-reason {{
       background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
     }}
@@ -1196,57 +1248,107 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
 
     /* Header */
     header {{
-      background: #111827;
-      border-bottom: none;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
       position: sticky; top: 0; z-index: 50;
     }}
     .header-inner {{
-      max-width: 920px; margin: 0 auto; padding: 14px 20px;
+      max-width: 1400px; margin: 0 auto; padding: 0 20px; height: 48px;
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
     }}
     .brand {{
-      display: flex; align-items: center; gap: 12px;
+      display: flex; align-items: center; gap: 10px; min-width: 0;
     }}
-    .logo-badge {{
-      background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
-      color: #fff; font-size: .68rem; font-weight: 700;
-      padding: 4px 9px; border-radius: 8px; letter-spacing: .04em;
-      box-shadow: 0 2px 8px rgba(59,130,246,.35);
+    .brand-mark {{
+      width: 24px; height: 24px; border-radius: 6px; flex-shrink: 0;
+      background: var(--accent); color: #fff;
+      display: flex; align-items: center; justify-content: center;
     }}
+    .brand-mark svg {{ width: 15px; height: 15px; }}
     .pc-name {{
-      font-weight: 700; font-size: 1.2rem; letter-spacing: -0.03em; color: #fff;
+      font-weight: 700; font-size: 15px; letter-spacing: -0.02em; color: var(--text);
+      white-space: nowrap;
+    }}
+    .brand-badge {{
+      font-size: 10px; font-weight: 600; letter-spacing: .04em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--text2); background: var(--bg);
+      border: 1px solid var(--border); border-radius: 4px;
+      padding: 2px 6px; white-space: nowrap;
     }}
     .brand-divider {{
-      width: 1px; height: 22px; background: #4b5563;
+      width: 1px; height: 16px; background: var(--border); flex-shrink: 0;
     }}
-    .lenovo-logo {{
-      font-weight: 700; font-size: 1.1rem; letter-spacing: -0.02em;
-      color: #e2231a; font-family: Arial, "Helvetica Neue", sans-serif;
+    .sync-meta {{
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; color: var(--text2); white-space: nowrap;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }}
-    .tec-badge {{
-      font-weight: 700; font-size: 0.95rem; letter-spacing: 0.08em;
-      color: #fff; padding: 2px 8px; border: 1.5px solid #fff;
-      border-radius: 4px; font-family: Arial, sans-serif;
+    .sync-icon {{ width: 14px; height: 14px; flex-shrink: 0; opacity: .75; }}
+    .header-actions {{
+      display: flex; align-items: center; gap: 10px; flex: 1; justify-content: flex-end;
+      min-width: 0;
     }}
-    .search-box {{ flex: 1; max-width: 280px; }}
+    .search-box {{ flex: 1; max-width: 300px; }}
     .search-box input {{
-      width: 100%; padding: 9px 14px 9px 36px;
-      border: 1px solid #374151; border-radius: 10px;
-      font-size: .9rem; outline: none; background: #1f2937; color: #e5e7eb;
+      width: 100%; padding: 7px 10px 7px 32px;
+      border: 1px solid var(--border); border-radius: 6px;
+      font-size: 13px; outline: none; background-color: var(--bg); color: var(--text);
       transition: border-color .15s, box-shadow .15s;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='%239ca3af' viewBox='0 0 16 16'%3E%3Cpath d='M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zm-5.242.656a5 5 0 1 1 0-10 5 5 0 0 1 0 10z'/%3E%3C/svg%3E");
-      background-repeat: no-repeat; background-position: 12px center;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' fill='none' stroke='%2364748b' stroke-width='1.8' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: 10px center;
     }}
-    .search-box input::placeholder {{ color: #6b7280; }}
+    .search-box input::placeholder {{ color: var(--muted); }}
     .search-box input:focus {{
       border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(59,130,246,.25);
-      background-color: #111827;
+      box-shadow: 0 0 0 3px rgba(59,130,246,.15);
     }}
+    .lang-toggle {{
+      display: inline-flex; align-items: center; gap: 2px;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px; flex-shrink: 0;
+    }}
+    .lang-toggle button {{
+      background: transparent; border: none; color: var(--text2);
+      padding: 4px 10px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: all .15s; border-radius: 4px;
+    }}
+    .lang-toggle button.active {{
+      background: var(--card); color: var(--text);
+      box-shadow: 0 1px 2px rgba(0,0,0,.08);
+    }}
+    .lang-toggle button:hover:not(.active) {{ color: var(--text); }}
+    [data-theme="dark"] .lang-toggle button.active {{ background: #334155; }}
+    .theme-toggle {{
+      width: 32px; height: 32px; border-radius: 6px; flex-shrink: 0;
+      background: var(--bg); border: 1px solid var(--border);
+      color: var(--text2); cursor: pointer; font-size: 15px;
+      display: flex; align-items: center; justify-content: center;
+      transition: all .15s;
+    }}
+    .theme-toggle:hover {{ border-color: var(--accent); color: var(--accent); }}
+    .top-nav {{
+      border-top: 1px solid var(--border);
+      background: var(--card);
+    }}
+    .top-nav-inner {{
+      max-width: 1400px; margin: 0 auto; padding: 0 20px;
+      display: flex; align-items: center; gap: 4px; overflow-x: auto;
+    }}
+    .top-nav-link {{
+      padding: 9px 12px; font-size: 12px; font-weight: 500;
+      color: var(--text2); border-bottom: 2px solid transparent;
+      white-space: nowrap; cursor: pointer; transition: color .15s, border-color .15s;
+    }}
+    .top-nav-link:hover {{ color: var(--text); }}
+    .top-nav-link.active {{
+      color: var(--accent); font-weight: 600; border-bottom-color: var(--accent);
+    }}
+    #overview, #hotSection, #latestSection, #insightCard {{ scroll-margin-top: 100px; }}
 
     main {{ max-width: 1400px; margin: 0 auto; padding: 24px 20px 60px; }}
     .layout {{ display: flex; gap: 24px; align-items: flex-start; }}
-    .sidebar {{ width: 200px; flex-shrink: 0; position: sticky; top: 80px; }}
+    .sidebar {{ width: 200px; flex-shrink: 0; position: sticky; top: 100px; }}
     .sidebar-right {{ width: 260px; }}
     .sidebar-section {{ background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); margin-bottom: 16px; }}
     .sidebar-title {{ font-size: .78rem; font-weight: 700; color: var(--text2); margin-bottom: 12px; text-transform: uppercase; letter-spacing: .04em; }}
@@ -1495,6 +1597,35 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       min-width: 20px; text-align: right;
     }}
 
+    /* ===== 右栏分栏卡片 ===== */
+    .insight-card {{
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow);
+      margin-bottom: 16px; overflow: hidden;
+    }}
+    .insight-tabs {{
+      display: flex; align-items: stretch; gap: 2px;
+      padding: 0 8px; border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+    }}
+    .insight-tab {{
+      flex: 1; background: transparent; border: none;
+      border-bottom: 2px solid transparent; margin-bottom: -1px;
+      padding: 10px 4px 8px; font-size: .74rem; font-weight: 500;
+      color: var(--text2); cursor: pointer; white-space: nowrap;
+      text-align: center; transition: color .15s, border-color .15s;
+    }}
+    .insight-tab:hover {{ color: var(--text); }}
+    .insight-tab.active {{
+      color: var(--accent); font-weight: 700; border-bottom-color: var(--accent);
+    }}
+    .insight-pane {{ display: none; padding: 14px 16px; }}
+    .insight-pane.active {{ display: block; }}
+    .pane-meta {{
+      font-size: .68rem; color: var(--muted); text-align: right;
+      margin-bottom: 8px;
+    }}
+
     /* ===== 竞品动态对比 ===== */
     .sidebar-subtitle {{
       font-size: .65rem;
@@ -1690,7 +1821,6 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
     .feed-item:hover {{
       border-color: #c7d2fe;
       box-shadow: var(--shadow-hover);
-      transform: translateY(-1px);
     }}
     .feed-item.hidden {{ display: none; }}
     .feed-item.highlight-flash {{
@@ -1787,30 +1917,6 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       font-style: normal;
     }}
 
-
-    .lang-toggle {{
-      display: flex; align-items: center; gap: 0;
-      background: #1f2937; border: 1px solid #374151;
-      border-radius: 8px; overflow: hidden; flex-shrink: 0;
-    }}
-    .lang-toggle button {{
-      background: transparent; border: none; color: #9ca3af;
-      padding: 6px 12px; font-size: 0.8rem; font-weight: 600;
-      cursor: pointer; transition: all .15s;
-    }}
-    .lang-toggle button.active {{
-      background: #3b82f6; color: #fff;
-    }}
-    .lang-toggle button:hover:not(.active) {{ color: #e5e7eb; }}
-    .theme-toggle {{
-      width: 36px; height: 36px; border-radius: 50%;
-      background: #374151; border: 1px solid #4b5563;
-      color: #fff; cursor: pointer; font-size: 1rem;
-      display: flex; align-items: center; justify-content: center;
-      transition: all .15s;
-    }}
-    .theme-toggle:hover {{ background: #4b5563; transform: scale(1.08); }}
-
     footer {{
       max-width: 920px; margin: 0 auto; padding: 28px 20px;
       border-top: 1px solid var(--border); text-align: center;
@@ -1839,14 +1945,126 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
     }}
     .back-to-top.show {{ opacity: 1; visibility: visible; }}
 
+    /* ===== 视觉细节：等宽数字 ===== */
+    .stat-value, .brand-rank-count, .price-radar-count, .comp-count,
+    .hot-rank, .hot-heat, .feed-heat, .feed-time, .intel-time,
+    .intel-counter {{
+      font-variant-numeric: tabular-nums;
+    }}
+
+    /* ===== 筛选工具栏 ===== */
+    .filter-toolbar {{
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow);
+      padding: 10px 14px; margin-bottom: 16px;
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+    }}
+    .toolbar-left {{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }}
+    .toolbar-field {{
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: .78rem; color: var(--text2);
+    }}
+    .toolbar-field select {{
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 8px; font-size: .78rem;
+      cursor: pointer; outline: none; max-width: 150px;
+    }}
+    .toolbar-field select:focus {{ border-color: var(--accent); }}
+    .toolbar-search {{
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 10px;
+    }}
+    .toolbar-search:focus-within {{ border-color: var(--accent); }}
+    .toolbar-search-icon {{ font-size: .75rem; opacity: .55; }}
+    .toolbar-search input {{
+      border: none; background: transparent; outline: none;
+      color: var(--text); font-size: .78rem; width: 150px;
+    }}
+    .toolbar-search input::placeholder {{ color: var(--muted); }}
+    .toolbar-reset {{
+      background: transparent; border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 12px; font-size: .78rem;
+      color: var(--text2); cursor: pointer; transition: all .15s;
+    }}
+    .toolbar-reset:hover {{ border-color: var(--accent); color: var(--accent); }}
+    .view-toggle {{
+      display: inline-flex; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px; gap: 2px;
+    }}
+    .view-btn {{
+      border: none; background: transparent; color: var(--text2);
+      padding: 5px 12px; border-radius: 4px; font-size: .78rem;
+      font-weight: 600; cursor: pointer;
+    }}
+    .view-btn.active {{
+      background: var(--card); color: var(--text);
+      box-shadow: 0 1px 2px rgba(0,0,0,.08);
+    }}
+    [data-theme="dark"] .view-btn.active {{ background: #334155; }}
+
+    /* ===== 情报明细表 ===== */
+    .intel-card {{
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow);
+      overflow: hidden; margin-bottom: 24px;
+    }}
+    .intel-card-head {{
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border);
+    }}
+    .intel-card-title {{
+      display: flex; align-items: center; gap: 8px;
+      font-size: .95rem; font-weight: 700;
+    }}
+    .intel-counter {{ font-size: .74rem; color: var(--muted); }}
+    .table-scroll {{ overflow-x: auto; }}
+    .intel-table {{ width: 100%; border-collapse: collapse; min-width: 720px; }}
+    .intel-table th {{
+      text-align: left; font-size: .7rem; font-weight: 600; color: var(--text2);
+      text-transform: uppercase; letter-spacing: .03em;
+      padding: 9px 12px; background: var(--bg);
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }}
+    .intel-table th:last-child, .intel-table td:last-child {{ text-align: right; }}
+    .intel-table td {{
+      padding: 10px 12px; border-bottom: 1px solid var(--border);
+      font-size: .82rem; vertical-align: top;
+    }}
+    .intel-row:last-child td {{ border-bottom: none; }}
+    .intel-row:hover {{ background: var(--bg); }}
+    .intel-row.hidden {{ display: none; }}
+    .intel-time {{
+      font-size: .74rem; color: var(--muted);
+      white-space: nowrap; font-variant-numeric: tabular-nums;
+    }}
+    .intel-cat {{ white-space: nowrap; }}
+    .intel-cat .cat-tag, .intel-cat .cost-badge {{
+      display: inline-block; margin: 0 4px 4px 0;
+    }}
+    .intel-title-link {{ font-weight: 600; color: var(--text); }}
+    .intel-title-link:hover {{ color: var(--accent); }}
+    .intel-summary {{ font-size: .76rem; color: var(--text2); margin-top: 4px; line-height: 1.5; }}
+    .intel-brand {{ white-space: nowrap; color: var(--text2); }}
+    .intel-source {{ white-space: nowrap; color: var(--accent); font-size: .78rem; }}
+    .intel-heat {{ white-space: nowrap; }}
+
     @media (max-width: 1200px) {{
       .sidebar-right {{ display: none; }}
       main {{ max-width: 900px; }}
     }}
+    @media (max-width: 900px) {{
+      .sync-meta {{ display: none; }}
+      .brand-divider {{ display: none; }}
+    }}
     @media (max-width: 600px) {{
       main {{ max-width: 100%; padding: 16px 12px 40px; }}
-      .header-inner {{ flex-wrap: wrap; }}
-      .search-box {{ max-width: 100%; order: 3; width: 100%; }}
+      .header-inner {{ height: auto; flex-wrap: wrap; padding: 8px 12px; }}
+      .brand-badge {{ display: none; }}
+      .header-actions {{ flex-wrap: wrap; gap: 8px; }}
+      .search-box {{ max-width: 100%; order: 3; width: 100%; flex: 1 1 100%; }}
+      .top-nav-inner {{ padding: 0 12px; }}
       .bento-top {{ grid-template-columns: 1fr; }}
       .hot-grid {{ grid-template-columns: 1fr; }}
       .hot-item {{ padding: 10px 12px; }}
@@ -1862,6 +2080,9 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
         flex: 1; min-width: calc(33.33% - 4px);
       }}
       .feed-image-wrap {{ aspect-ratio: 16 / 10; }}
+      .toolbar-left {{ width: 100%; }}
+      .toolbar-search {{ flex: 1; }}
+      .toolbar-search input {{ width: 100%; }}
       .back-to-top {{ right: 16px; bottom: 16px; width: 40px; height: 40px; }}
     }}
   </style>
@@ -1871,21 +2092,35 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
   <header>
     <div class="header-inner">
       <div class="brand">
-        <span class="logo-badge">PC</span>
-        <span class="pc-name">PC HOT</span>
-        <span class="brand-divider"></span>
-        <span class="lenovo-logo">Lenovo</span>
-        <span class="tec-badge">TEC</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"></path><path d="M4 19h16"></path><path d="M7 15l4-4 3 3 5-6"></path></svg>
+        </span>
+        <span class="pc-name">PC-HOT</span>
+        <span class="brand-badge">LENOVO TEC</span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="sync-meta">
+          <svg class="sync-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>
+          <span class="lang-zh">{now.strftime('%Y-%m-%d')} · 更新于 {now.strftime('%H:%M')} CST</span>
+          <span class="lang-en" style="display:none">{now.strftime('%b %d, %Y')} · Synced {now.strftime('%H:%M')} CST</span>
+        </span>
       </div>
-      <div style="display:flex;align-items:center;gap:12px;">
-        <div class="search-box"><input type="text" id="searchInput" placeholder="搜索标题..." oninput="filterItems()" data-i18n-placeholder="search"></div>
-        <button id="themeToggle" class="theme-toggle" onclick="toggleTheme()" title="切换主题">🌙</button>
-        <div class="lang-toggle">
-          <button type="button" id="btnZh" class="active" onclick="setLang('zh')">中文</button>
+      <div class="header-actions">
+        <div class="search-box"><input type="text" id="searchInput" placeholder="搜索 OEM、ODM、新品发布..." oninput="syncSearch(this.value)" data-i18n-placeholder="search"></div>
+        <div class="lang-toggle" role="group" aria-label="Language switch">
           <button type="button" id="btnEn" onclick="setLang('en')">EN</button>
+          <button type="button" id="btnZh" class="active" onclick="setLang('zh')">中文</button>
         </div>
+        <button id="themeToggle" class="theme-toggle" onclick="toggleTheme()" title="切换主题" aria-label="切换主题">☾</button>
       </div>
     </div>
+    <nav class="top-nav" aria-label="页面导航">
+      <div class="top-nav-inner">
+        <a href="#overview" class="top-nav-link active" data-nav="overview" data-i18n="navOverview">本周概览</a>
+        <a href="#hotSection" class="top-nav-link" data-nav="hot" data-i18n="navHot">精选热榜</a>
+        <a href="#latestSection" class="top-nav-link" data-nav="latest" data-i18n="navLatest">最新精选</a>
+        <a href="#insightCard" class="top-nav-link" data-nav="insight" data-i18n="navInsight">情报面板</a>
+      </div>
+    </nav>
   </header>
   <main>
     <div class="layout">
@@ -1914,7 +2149,7 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
     <div class="content">
     <div id="todayView">
     <!-- Bento Top: 简报 + 指标卡 -->
-    <div class="bento-top">
+    <div class="bento-top" id="overview">
       {briefing_html}
       <div class="bento-stats">
         <h3 data-i18n="todayOverview">今日概览</h3>
@@ -1939,7 +2174,7 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       </div>
     </div>
     <!-- 热榜双列网格 -->
-    <div class="section-header">
+    <div class="section-header" id="hotSection">
       <h2 data-i18n="hotTitle">精选热榜（笔记本 / AI PC）</h2>
       <span class="date">{now.strftime('%m月%d日')} · {weekday}</span>
     </div>
@@ -1948,8 +2183,59 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       本次聚合 <strong>{len(entries)}</strong> 条 · 其中成本/价格相关 <strong>{cost_count}</strong> 条 · 来自 {len(set(e['source'] for e in entries))} 个来源
       {' · 已用本地 Qwen 增强' if USE_OLLAMA else ''}
     </div>
-    <div class="section-header"><h2 data-i18n="latestTitle">最新精选</h2></div>
-    {feed_sections}
+    <div class="section-header" id="latestSection"><h2 data-i18n="latestTitle">最新精选</h2></div>
+    <!-- 筛选工具栏 -->
+    <div class="filter-toolbar" id="filterToolbar">
+      <div class="toolbar-left">
+        <label class="toolbar-field">
+          <span data-i18n="categories">分类筛选</span>
+          <select id="toolbarCategory">
+            <option value="all">全部</option>
+            <option value="cost">只看成本相关</option>
+            {category_options_html}
+          </select>
+        </label>
+        <label class="toolbar-field">
+          <span data-i18n="filterBrand">品牌</span>
+          <select id="toolbarBrand">
+            <option value="all" data-i18n="allBrands">全部品牌</option>
+            {brand_options_html}
+          </select>
+        </label>
+        <div class="toolbar-search">
+          <span class="toolbar-search-icon">🔍</span>
+          <input type="search" id="tableSearchInput" placeholder="搜索标题..." oninput="syncSearch(this.value)" data-i18n-placeholder="search">
+        </div>
+        <button type="button" id="resetFiltersBtn" class="toolbar-reset" data-i18n="resetFilters">重置</button>
+      </div>
+      <div class="view-toggle" role="group">
+        <button type="button" class="view-btn active" data-view="card" data-i18n="viewCard">卡片</button>
+        <button type="button" class="view-btn" data-view="table" data-i18n="viewTable">表格</button>
+      </div>
+    </div>
+    <div class="feed-sections" id="feedSections">{feed_sections}</div>
+    <!-- 表格视图 -->
+    <div class="intel-card" id="tableView" style="display:none">
+      <div class="intel-card-head">
+        <div class="intel-card-title"><span>▤</span><span data-i18n="tableTitle">情报明细表</span></div>
+        <span class="intel-counter" id="tableCounter"></span>
+      </div>
+      <div class="table-scroll">
+        <table class="intel-table">
+          <thead>
+            <tr>
+              <th data-i18n="colTime">时间</th>
+              <th data-i18n="colCategory">分类</th>
+              <th data-i18n="colTitle">标题与摘要</th>
+              <th data-i18n="colBrand">品牌</th>
+              <th data-i18n="colSource">来源</th>
+              <th data-i18n="colHeat">热度</th>
+            </tr>
+          </thead>
+          <tbody id="intelTableBody">{table_rows_html}</tbody>
+        </table>
+      </div>
+    </div>
     </div><!-- /todayView -->
     <div id="historyView" style="display:none">
       <div class="section-header">
@@ -1966,20 +2252,7 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
     <!-- 右栏 -->
     <aside class="sidebar sidebar-right">
       {stock_html}
-      {price_radar_html}
-      {competitor_html}
-      <div class="sidebar-section">
-        <h3 class="sidebar-title" data-i18n="brandRank">今日品牌热度</h3>
-        <div class="brand-rank-list">
-          {brand_rank_html}
-        </div>
-      </div>
-      <div class="sidebar-section">
-        <h3 class="sidebar-title" data-i18n="catStats">分类分布</h3>
-        <div class="cat-stat-list">
-          {cat_stat_html}
-        </div>
-      </div>
+      {insight_html}
     </aside>
 
     </div><!-- /layout -->
@@ -1997,7 +2270,15 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
   <script>
     const I18N = {{
       zh: {{
-        search: "搜索标题...",
+        search: "搜索 OEM、ODM、新品发布...",
+        navOverview: "本周概览",
+        navHot: "精选热榜",
+        navLatest: "最新精选",
+        navInsight: "情报面板",
+        tabRadar: "价格雷达",
+        tabCompete: "竞品动态",
+        tabBrands: "品牌热度",
+        tabCats: "分类分布",
         hotTitle: "精选热榜（笔记本 / AI PC）",
         latestTitle: "最新精选",
         all: "全部",
@@ -2032,13 +2313,34 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
         noData: "暂无数据",
         items: "条",
         backToday: "← 返回本周",
+        filterBrand: "品牌",
+        allBrands: "全部品牌",
+        resetFilters: "重置",
+        viewCard: "卡片",
+        viewTable: "表格",
+        tableTitle: "情报明细表",
+        showing: "显示 {{n}} / {{total}} 条",
+        colTime: "时间",
+        colCategory: "分类",
+        colTitle: "标题与摘要",
+        colBrand: "品牌",
+        colSource: "来源",
+        colHeat: "热度",
         cats: {{
           "AI与芯片": "AI与芯片", "OEM品牌": "OEM品牌", "ODM代工": "ODM代工",
           "成本价格": "成本价格", "市场出货": "市场出货", "产品发布": "产品发布", "综合": "综合"
         }}
       }},
       en: {{
-        search: "Search titles...",
+        search: "Search OEMs, ODMs, launches...",
+        navOverview: "Overview",
+        navHot: "Top Stories",
+        navLatest: "Latest",
+        navInsight: "Insights",
+        tabRadar: "Radar",
+        tabCompete: "Rivals",
+        tabBrands: "Brands",
+        tabCats: "Categories",
         hotTitle: "Top Stories (Laptop / AI PC)",
         latestTitle: "Latest",
         all: "All",
@@ -2073,6 +2375,19 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
         noData: "No data",
       items: "items",
       backToday: "← Back to This Week",
+      filterBrand: "Brand",
+      allBrands: "All Brands",
+      resetFilters: "Reset",
+      viewCard: "Cards",
+      viewTable: "Table",
+      tableTitle: "Intelligence Log",
+      showing: "Showing {{n}} of {{total}} entries",
+      colTime: "Time",
+      colCategory: "Category",
+      colTitle: "Title & Summary",
+      colBrand: "Brand",
+      colSource: "Source",
+      colHeat: "Heat",
       cats: {{
           "AI与芯片": "AI & Chips", "OEM品牌": "OEM Brands", "ODM代工": "ODM",
           "成本价格": "Cost & Price", "市场出货": "Shipments", "产品发布": "Launches", "综合": "General"
@@ -2088,7 +2403,7 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
     function applyTheme() {{
       document.documentElement.setAttribute("data-theme", currentTheme);
       const btn = document.getElementById("themeToggle");
-      if (btn) btn.textContent = currentTheme === "dark" ? "☀️" : "🌙";
+      if (btn) btn.textContent = currentTheme === "dark" ? "☀" : "☾";
     }}
     function toggleTheme() {{
       currentTheme = currentTheme === "dark" ? "light" : "dark";
@@ -2109,8 +2424,11 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       const t = I18N[currentLang];
       const search = document.getElementById("searchInput");
       if (search) search.placeholder = t.search;
+      const tableSearch = document.getElementById("tableSearchInput");
+      if (tableSearch) tableSearch.placeholder = t.search;
       document.querySelectorAll("[data-i18n]").forEach(el => {{
         const key = el.getAttribute("data-i18n");
+        if (key === "priceToday" || key === "priceRecent") return;
         if (t[key]) el.textContent = t[key];
       }});
       document.querySelectorAll(".tag-btn").forEach(btn => {{
@@ -2121,6 +2439,12 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
           const n = (btn.textContent.match(/\\((\\d+)\\)/) || [])[1];
           btn.textContent = n ? (t.cats[f] + " (" + n + ")") : t.cats[f];
         }}
+      }});
+      document.querySelectorAll("#toolbarCategory option").forEach(opt => {{
+        const f = opt.value;
+        if (f === "all") opt.textContent = t.all;
+        else if (f === "cost") opt.textContent = t.costOnly;
+        else if (t.cats && t.cats[f]) opt.textContent = t.cats[f];
       }});
       document.querySelectorAll(".cost-badge").forEach(el => {{ el.textContent = t.costBadge; }});
       document.querySelectorAll(".cat-tag").forEach(el => {{
@@ -2149,6 +2473,7 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
       const showZh = currentLang === "zh";
       document.querySelectorAll(".lang-zh").forEach(el => {{ el.style.display = showZh ? "" : "none"; }});
       document.querySelectorAll(".lang-en").forEach(el => {{ el.style.display = showZh ? "none" : ""; }});
+      updateTableCounter();
     }}
 
     function fixFavicon(img) {{
@@ -2188,9 +2513,11 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
         const orig = btn.dataset.origText;
         if (orig) btn.textContent = orig;
       }});
-      tagBtns.forEach(b => b.classList.remove('active'));
-      document.querySelector('.tag-btn[data-filter="all"]').classList.add('active');
-      currentFilter = 'all';
+      syncCategoryUI('all');
+      currentBrand = 'all';
+      if (toolbarBrand) toolbarBrand.value = 'all';
+      if (searchInput) searchInput.value = '';
+      if (tableSearchInput) tableSearchInput.value = '';
       filterItems();
       window.scrollTo({{ top: 0, behavior: 'smooth' }});
     }}
@@ -2225,34 +2552,139 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
     }}
 
     const searchInput = document.getElementById("searchInput");
+    const tableSearchInput = document.getElementById("tableSearchInput");
+    const toolbarCategory = document.getElementById("toolbarCategory");
+    const toolbarBrand = document.getElementById("toolbarBrand");
+    const resetFiltersBtn = document.getElementById("resetFiltersBtn");
+    const feedSections = document.getElementById("feedSections");
+    const tableView = document.getElementById("tableView");
     const tagBtns = document.querySelectorAll(".tag-btn");
     let currentFilter = "all";
+    let currentBrand = "all";
+    let currentView = "card";
     // 保存初始标签文本（今日计数）
     tagBtns.forEach(btn => {{
       if (btn.dataset.filter !== 'all' && btn.dataset.filter !== 'cost') {{
         btn.dataset.origText = btn.textContent;
       }}
     }});
+    function syncCategoryUI(value) {{
+      currentFilter = value;
+      tagBtns.forEach(b => b.classList.toggle("active", b.dataset.filter === value));
+      if (toolbarCategory) toolbarCategory.value = value;
+    }}
     tagBtns.forEach(btn => {{
       btn.addEventListener("click", () => {{
-        tagBtns.forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        currentFilter = btn.dataset.filter;
+        syncCategoryUI(btn.dataset.filter);
         filterItems();
       }});
     }});
+    if (toolbarCategory) {{
+      toolbarCategory.addEventListener("change", () => {{
+        syncCategoryUI(toolbarCategory.value);
+        filterItems();
+      }});
+    }}
+    if (toolbarBrand) {{
+      toolbarBrand.addEventListener("change", () => {{
+        currentBrand = toolbarBrand.value;
+        filterItems();
+      }});
+    }}
+    function syncSearch(val) {{
+      if (searchInput) searchInput.value = val;
+      if (tableSearchInput) tableSearchInput.value = val;
+      filterItems();
+    }}
+    if (resetFiltersBtn) {{
+      resetFiltersBtn.addEventListener("click", () => {{
+        syncCategoryUI("all");
+        currentBrand = "all";
+        if (toolbarBrand) toolbarBrand.value = "all";
+        if (searchInput) searchInput.value = "";
+        if (tableSearchInput) tableSearchInput.value = "";
+        filterItems();
+      }});
+    }}
+    function setView(view) {{
+      currentView = view;
+      document.querySelectorAll(".view-btn").forEach(b => {{
+        b.classList.toggle("active", b.dataset.view === view);
+      }});
+      if (feedSections) feedSections.style.display = view === "table" ? "none" : "";
+      if (tableView) tableView.style.display = view === "table" ? "" : "none";
+      updateTableCounter();
+    }}
+    document.querySelectorAll(".view-btn").forEach(btn => {{
+      btn.addEventListener("click", () => setView(btn.dataset.view));
+    }});
+    // 右栏分栏切换：价格雷达 / 竞品动态 / 品牌热度 / 分类分布
+    document.querySelectorAll(".insight-tab").forEach(tab => {{
+      tab.addEventListener("click", () => {{
+        const key = tab.dataset.insight;
+        document.querySelectorAll(".insight-tab").forEach(t => {{
+          t.classList.toggle("active", t === tab);
+        }});
+        document.querySelectorAll(".insight-pane").forEach(p => {{
+          p.classList.toggle("active", p.dataset.pane === key);
+        }});
+      }});
+    }});
+    // 顶栏导航锚点
+    document.querySelectorAll(".top-nav-link").forEach(link => {{
+      link.addEventListener("click", (e) => {{
+        e.preventDefault();
+        const id = (link.getAttribute("href") || "").slice(1);
+        const todayView = document.getElementById("todayView");
+        if (todayView && todayView.style.display === "none") {{
+          todayView.style.display = "";
+          const historyView = document.getElementById("historyView");
+          if (historyView) historyView.style.display = "none";
+          document.querySelectorAll(".time-btn").forEach(b => b.classList.remove("active"));
+          const todayBtn = document.querySelector('.time-btn[data-range="today"]');
+          if (todayBtn) todayBtn.classList.add("active");
+          document.querySelectorAll('.tag-btn').forEach(btn => {{
+            const f = btn.dataset.filter;
+            if (f === 'all' || f === 'cost') return;
+            const orig = btn.dataset.origText;
+            if (orig) btn.textContent = orig;
+          }});
+        }}
+        const target = document.getElementById(id);
+        if (target) target.scrollIntoView({{ behavior: "smooth", block: "start" }});
+        document.querySelectorAll(".top-nav-link").forEach(l => {{
+          l.classList.toggle("active", l === link);
+        }});
+      }});
+    }});
+    function updateTableCounter() {{
+      const counter = document.getElementById("tableCounter");
+      if (!counter) return;
+      const rows = document.querySelectorAll("#intelTableBody .intel-row");
+      let visible = 0;
+      rows.forEach(r => {{ if (!r.classList.contains("hidden")) visible++; }});
+      const t = I18N[currentLang];
+      if (t.showing) {{
+        counter.textContent = t.showing.replace("{{n}}", visible).replace("{{total}}", rows.length);
+      }} else {{
+        counter.textContent = visible + " / " + rows.length;
+      }}
+    }}
     function filterItems() {{
-      const q = (searchInput.value || "").trim().toLowerCase();
-      document.querySelectorAll(".feed-item").forEach(item => {{
+      const q = ((searchInput && searchInput.value) || "").trim().toLowerCase();
+      document.querySelectorAll(".feed-item, .intel-row").forEach(item => {{
         const cat = item.dataset.cat || "";
         const title = item.dataset.title || "";
+        const brand = item.dataset.brand || "";
         const isCost = item.dataset.cost === "1";
         let match = true;
         if (currentFilter === "cost") match = isCost;
         else if (currentFilter !== "all") match = cat === currentFilter;
+        if (currentBrand !== "all" && brand !== currentBrand) match = false;
         if (q && !title.includes(q)) match = false;
         item.classList.toggle("hidden", !match);
       }});
+      updateTableCounter();
     }}
 
     // ==================== 历史归档 ====================
@@ -2309,7 +2741,7 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
           else if (heat >= 150) heatLevel = 2;
           else if (heat >= 100) heatLevel = 3;
           else if (heat >= 60) heatLevel = 4;
-          html += '<article class="feed-item" data-cat="' + escapeHtml(cat) + '" data-title="' + escapeHtml((item.title || '').toLowerCase()) + '" data-cost="0">' +
+          html += '<article class="feed-item" data-cat="' + escapeHtml(cat) + '" data-brand="' + escapeHtml(item.brand || '') + '" data-title="' + escapeHtml(((item.title || '') + ' ' + (item.title_en || '')).toLowerCase()) + '" data-cost="' + (item.cost_flag ? '1' : '0') + '">' +
             '<div class="feed-main">' +
             '<div class="feed-meta">' +
               '<span class="feed-time">' + timeStr + '</span>' +
@@ -2371,9 +2803,7 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
             if (orig) btn.textContent = orig;
           }});
         }} else {{
-          tagBtns.forEach(b => b.classList.remove('active'));
-          document.querySelector('.tag-btn[data-filter="all"]').classList.add('active');
-          currentFilter = 'all';
+          syncCategoryUI('all');
           document.getElementById('todayView').style.display = 'none';
           document.getElementById('historyView').style.display = '';
           renderHistoryView(parseInt(range));
