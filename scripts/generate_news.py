@@ -765,7 +765,7 @@ def load_history(max_items=500):
     return items[:max_items]
 
 
-def render_html(entries, history=None, briefing=None, competitor_data=None, price_radar=None):
+def render_html(entries, history=None, briefing=None, competitor_data=None, price_radar=None, *, live_quotes=True):
     now = datetime.now(timezone(timedelta(hours=8)))
     weekday = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][now.weekday()]
     history_json = json.dumps(history or [], ensure_ascii=False)
@@ -842,7 +842,7 @@ def render_html(entries, history=None, briefing=None, competitor_data=None, pric
         cat_tags += f'<button class="tag-btn" data-filter="{html.escape(cat)}">{html.escape(cat)} ({count})</button>'
 
     # 股价卡片（右栏）
-    stock = fetch_stock_price()
+    stock = fetch_stock_price() if live_quotes else {}
     if stock:
         up_class = "stock-up" if stock["up"] else "stock-down"
         arrow = "↑" if stock["up"] else "↓"
@@ -3115,10 +3115,10 @@ def data_only_mode():
     return len(entries)
 
 
-def weekly_build_mode():
-    """每周构建模式：从历史取近 7 天数据，生成页面 + AI 简报 + 发邮件"""
+def weekly_build_mode(*, notify=False, live_quotes=True):
+    """从历史取近 7 天数据，生成页面和简报，默认不发邮件。"""
     print("=" * 50)
-    print("PC HOT · 每周构建（生成页面 + 简报 + 邮件）")
+    print("PC HOT · 每周构建（生成页面 + 简报" + (" + 邮件）" if notify else "，无邮件）"))
     print("=" * 50)
 
     if USE_OLLAMA:
@@ -3171,7 +3171,8 @@ def weekly_build_mode():
 
     # AI 增强推荐理由（本周前 N 条）
     n = min(MAX_ENHANCE, len(entries)) if USE_OLLAMA else min(8, len(entries))
-    print(f"\nAI 增强前 {n} 条推荐理由...")
+    if USE_OLLAMA:
+        print(f"\nAI 增强前 {n} 条推荐理由...")
     for i, e in enumerate(entries[:n]):
         if USE_OLLAMA:
             e["reason"] = enhance_reason(e.get("title_zh") or e["title"],
@@ -3231,12 +3232,16 @@ def weekly_build_mode():
     print(f"价格雷达: 本周 {price_radar['today_count']} 条，近 7 天 {price_radar['recent_count']} 条")
 
     html = render_html(entries, history=history, briefing=briefing,
-                       competitor_data=competitor_data, price_radar=price_radar)
+                       competitor_data=competitor_data, price_radar=price_radar,
+                       live_quotes=live_quotes)
     Path("index.html").write_text(html, encoding="utf-8")
     print(f"\n已生成 index.html")
 
     save_history(entries)
     cleanup_history()
+
+    if not notify:
+        return len(entries)
 
     # 发送邮件通知
     try:
@@ -3255,7 +3260,9 @@ def main():
     parser.add_argument("--data-only", action="store_true",
                         help="仅抓取数据并存入历史，不生成页面/邮件（每日增量采集用）")
     parser.add_argument("--weekly", action="store_true",
-                        help="每周构建模式：从历史取本周数据，生成页面 + 简报 + 邮件")
+                        help="每周构建模式：从历史取本周数据，生成页面和简报")
+    parser.add_argument("--send-email", action="store_true",
+                        help="明确启用邮件通知，默认关闭")
     args = parser.parse_args()
 
     if args.data_only:
@@ -3263,7 +3270,7 @@ def main():
         return
 
     if args.weekly:
-        weekly_build_mode()
+        weekly_build_mode(notify=args.send_email)
         return
 
     # 默认：全流程（兼容本地测试）
@@ -3334,6 +3341,9 @@ def main():
     save_history(entries)
     cleanup_history()
 
+    if not args.send_email:
+        return
+
     # 发送邮件通知
     try:
         from send_email import send_weekly_report
@@ -3342,8 +3352,6 @@ def main():
         send_weekly_report(entry_count=len(entries), cost_count=cost_n, top_titles=top)
     except Exception as e:
         print("邮件通知跳过:", e)
-
-    print("执行: git add index.html && git commit -m \"focus cost\" && git push --force")
 
 
 if __name__ == "__main__":

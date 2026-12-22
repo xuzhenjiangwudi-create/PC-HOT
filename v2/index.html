@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-look="brand" data-remember-look>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PC-HOT 2.0 — PC 行业情报平台</title>
+  <meta name="description" content="面向采购、供应链与竞品研究的 PC 行业情报平台。">
+  <link rel="stylesheet" href="./assets/css/tokens.css">
+  <link rel="stylesheet" href="./assets/css/base.css">
+  <link rel="stylesheet" href="./assets/css/shell.css">
+  <link rel="stylesheet" href="./assets/css/components.css">
+  <link rel="stylesheet" href="./assets/css/dashboard.css">
+  <link rel="stylesheet" href="./assets/css/brand.css">
+  <script src="./assets/js/brand.js" defer></script>
+  <script src="./data/news.js" defer></script>
+  <script src="./assets/js/shell.js" defer></script>
+  <script src="./assets/js/dashboard.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="topbar">
+      <div class="container topbar__inner">
+        <a class="brand" href="./index.html" aria-label="PC-HOT 2.0 首页">
+          <span class="brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19V11"></path>
+              <path d="M10 19V5"></path>
+              <path d="M16 19v-5"></path>
+              <path d="M4 19h16"></path>
+            </svg>
+          </span>
+          <span class="brand__name">PC-HOT</span>
+          <span class="brand__badge">LENOVO TEC</span>
+        </a>
+        <span class="topbar__divider" aria-hidden="true"></span>
+        <p class="topbar__context">PC 行业情报平台 · 2.0</p>
+        <div class="topbar__actions">
+          <span class="topbar__status" id="data-status">正在加载数据</span>
+          <button class="btn btn--secondary" type="button" id="look">看原版</button>
+          <button class="btn btn--secondary" id="language" type="button">EN</button>
+          <button class="btn btn--secondary" id="theme" type="button">深色</button>
+        </div>
+      </div>
+    </div>
+
+    <nav class="mainnav" aria-label="六大模块导航" data-mainnav>
+      <div class="container mainnav__inner">
+        <button
+          class="mainnav__toggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="mainnav-list"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16"></path>
+            <path d="M4 12h16"></path>
+            <path d="M4 17h16"></path>
+          </svg>
+          <span>模块导航</span>
+        </button>
+
+        <ul class="mainnav__list" id="mainnav-list">
+          <li>
+            <a class="mainnav__link" href="#industry-overview" data-nav="industry-overview">行业总览</a>
+          </li>
+          <li>
+            <a class="mainnav__link" href="#news-center" data-nav="news-center">资讯中心</a>
+          </li>
+          <li>
+            <a class="mainnav__link" href="#cost-intelligence" data-nav="cost-intelligence">成本情报</a>
+          </li>
+          <li>
+            <a class="mainnav__link" href="#oem-odm" data-nav="oem-odm">OEM &amp; ODM 情报</a>
+          </li>
+          <li>
+            <a class="mainnav__link" href="#ai-pc" data-nav="ai-pc">AI PC 与芯片</a>
+          </li>
+          <li>
+            <a class="mainnav__link" href="#market-insights" data-nav="market-insights">市场洞察</a>
+          </li>
+        </ul>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main" class="container page" tabindex="-1">
+    <div class="card empty-state" role="status">正在加载本地情报数据…</div>
+    <noscript>请启用 JavaScript 浏览 PC-HOT 2.0。</noscript>
+  </main>
+  <dialog id="detail" aria-labelledby="detail-title"></dialog>
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <p>PC-HOT 2.0 · PC 行业情报平台</p>
+      <p>数据来自公开新闻报道，具体事实及数值请核对原文。</p>
+    </div>
+  </footer>
+</body>
+</html>

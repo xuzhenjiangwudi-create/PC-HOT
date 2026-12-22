@@ -1,5 +1,13 @@
 # PC HOT
 
+## 本地双版本预演
+
+在项目根目录用 Python 3.12 或更新版本执行 `python -m venv .venv` 和 `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` 完成首次准备。
+
+双击 `scripts\weekly_build.bat`，只读取本机已有的历史数据。1.0 预览输出到 `.local-weekly/index.html`，2.0 入口为 `v2/index.html`。正式首页和历史文件不改写。不会拉取、提交、推送、调用 AI、查询股价或发送邮件。若本地历史已过期，先核对数据日期，预演失败时不要把旧预览当成新结果。
+
+线上每周任务仍以 GitHub 上的工作流为准。本地预演不会更新线上网站。避免再运行另一份带发信和推送功能的旧批处理，以免重复通知。
+
 PC 行业动态聚合 · 每日精选与硬件日报  
 风格参考 [AIHOT](https://aihot.virxact.com/)
 

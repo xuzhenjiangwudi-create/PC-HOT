@@ -3,3 +3,8 @@ __pycache__/
 .venv/
 .env
 .DS_Store
+/.local-weekly/
+/v2/data/review.json
+/v2/*.png
+/v2/demos/
+/v2/brand-preview.html

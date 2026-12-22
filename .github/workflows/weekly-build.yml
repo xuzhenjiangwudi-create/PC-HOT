@@ -2,7 +2,7 @@ name: Weekly Build
 
 on:
   schedule:
-    # 每周一 UTC 02:00（北京时间 10:00），生成页面 + AI 简报 + 发邮件
+    # 每周一 UTC 02:00（北京时间 10:00），更新两个页面，不发邮件
     - cron: '0 2 * * 1'
   workflow_dispatch:
 
@@ -55,17 +55,20 @@ jobs:
           echo "status=ready" >> $GITHUB_OUTPUT
           echo "Ollama ready"
 
-      - name: Weekly build (page + briefing + email)
-        env:
-          PC_HOT_SMTP_PASS: ${{ secrets.PC_HOT_SMTP_PASS }}
+      - name: Weekly build (page and briefing only)
         run: |
           python scripts/generate_news.py --weekly
+
+      - name: Build V2 from the shared history
+        run: |
+          python v2/build_data.py
+          python -c "import json; data=json.load(open('v2/data/news.json',encoding='utf-8')); assert data['articles'], 'Empty V2 snapshot'"
 
       - name: Commit and push if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add index.html data/news_history.jsonl
+          git add index.html data/news_history.jsonl v2/data/news.js v2/data/news.json
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
