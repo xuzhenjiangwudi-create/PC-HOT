@@ -2,12 +2,16 @@ name: Daily Data Collect
 
 on:
   schedule:
-    # 每天 UTC 01:00（北京时间 09:00），只抓数据存历史，不生成页面不发邮件
-    - cron: '0 1 * * *'
+    # 北京时间每天 01:17（前一天 UTC 17:17）
+    - cron: '17 17 * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: pc-hot-history-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   collect:
@@ -15,6 +19,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -27,16 +33,16 @@ jobs:
 
       - name: Fetch and save data
         run: |
-          python scripts/generate_news.py --data-only
+          python scripts/ensure_daily.py
 
       - name: Commit history if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/news_history.jsonl
+          git add data/news_history.jsonl data/last-collection.txt
           if git diff --staged --quiet; then
             echo "No new data"
           else
-            git commit -m "chore: daily data collect $(date -u +%Y-%m-%d)"
+            git commit -m "chore: daily data collect $(cat data/last-collection.txt)"
             git push
           fi

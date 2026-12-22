@@ -69,7 +69,7 @@ https://你的用户名.github.io/pc-hot/
 
 运行成功后，`index.html` 会自动更新，网站内容也会刷新。
 
-之后每天 UTC 01:00（北京时间约 09:00）会自动运行一次。
+北京时间每天 01:17 计划采集，每周一 03:37 计划构建两版网站。实际启动可能延迟。两个任务串行访问历史库，按北京时间记录成功采集日期。周构建发现当天尚未采集时先补采，采集失败则停止发布。云端不发邮件。
 
 ## 本地手动生成
 
@@ -84,7 +84,7 @@ python scripts/generate_news.py
 
 - 修改 `scripts/generate_news.py` 里的 `RSS_SOURCES` 可以增减新闻源
 - 修改 `KEYWORDS` 可以调整过滤规则
-- 修改 `.github/workflows/update.yml` 可以改变更新频率（cron 表达式）
+- 调整 `.github/workflows/daily-collect.yml` 和 `.github/workflows/weekly-build.yml` 中的 UTC 定时表达式可以改变更新频率。
 
 ## 说明
 
