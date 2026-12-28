@@ -5,8 +5,10 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 if __package__:
+    from .translate_news import apply_cache
     from .classify import canonical_url, classify, CHIP, ODM, OEM
 else:
+    from translate_news import apply_cache
     from classify import canonical_url, classify, CHIP, ODM, OEM
 
 
@@ -86,6 +88,7 @@ def build_snapshot(history_path=HISTORY):
         }
 
     articles = sorted(records.values(), key=lambda item: item["published_at"], reverse=True)
+    apply_cache(articles)
     return {
         "schema_version": 2,
         "article_count": len(articles),
@@ -104,6 +107,12 @@ def main():
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     review = OUTPUT.with_name("review.json")
     review.write_text(json.dumps(snapshot.pop("excluded"), ensure_ascii=False, indent=2), encoding="utf-8")
+    write_public(snapshot)
+
+
+def write_public(snapshot):
+    if not snapshot["articles"] or len(snapshot["articles"]) != snapshot["article_count"]:
+        raise ValueError("Empty or inconsistent snapshot")
     temporary = OUTPUT.with_suffix(".tmp")
     temporary.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     temporary.replace(OUTPUT)

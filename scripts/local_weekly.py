@@ -39,8 +39,12 @@ def main():
         # Use the same post-build history that the scheduled job will see.
         target = stage / "v2"
         target.mkdir()
-        for name in ("build_data.py", "classify.py"):
+        for name in ("build_data.py", "classify.py", "translate_news.py"):
             shutil.copyfile(ROOT / "v2" / name, target / name)
+        cache = ROOT / "v2/data/translations.json"
+        if cache.exists():
+            (target / "data").mkdir()
+            shutil.copyfile(cache, target / "data" / cache.name)
         sys.stdout.flush()
         subprocess.run([sys.executable, "-B", "-X", "utf8", str(target / "build_data.py")],
                        cwd=stage, check=True)

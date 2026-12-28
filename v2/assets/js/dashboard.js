@@ -78,6 +78,7 @@
     'market-insights': ['市场洞察', 'Market Insights'],
   };
   const labels = new Map([
+    ['IT之家', 'IT Home'],
     ['零售促销', 'Retail deals'], ['评测选购', 'Reviews & guides'],
     ['成本价格', 'Cost & pricing'], ['综合', 'General'], ['产品发布', 'Product launches'],
     ['市场出货', 'Shipments'], ['AI与芯片', 'AI & chips'], ['OEM品牌', 'OEM brands'],

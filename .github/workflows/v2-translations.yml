@@ -1,0 +1,41 @@
+name: V2 translation cache
+on:
+  schedule:
+    # 05:47 Beijing time. Independent of the weekly build and email.
+    - cron: '47 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: v2-translations
+  cancel-in-progress: false
+
+jobs:
+  translate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Start local model
+        run: |
+          docker run -d --name translator -p 127.0.0.1:11434:11434 ollama/ollama
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:11434/api/tags
+          docker exec translator ollama pull qwen2.5:7b
+      - name: Translate and validate missing fields
+        run: python v2/translate_news.py --limit 50 --seconds 1800
+      - name: Save translations only
+        run: |
+          git add v2/data/translations.json v2/data/news.js v2/data/news.json
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: refresh PC-HOT V2 translations"
+            git push origin HEAD:main
+          fi
